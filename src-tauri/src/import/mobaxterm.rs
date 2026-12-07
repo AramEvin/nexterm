@@ -205,7 +205,10 @@ ssh22:deploy@10.0.0.11=ENCRYPTED\r\n";
     fn parses_sessions_folders_gateways_and_keys() {
         let p = parse(SAMPLE);
         let names: Vec<&str> = p.sessions.iter().map(|s| s.name.as_str()).collect();
-        assert_eq!(names, ["web-01", "db-01", "files", "win-01", "lab-vnc", "old-ftp"]);
+        assert_eq!(
+            names,
+            ["web-01", "db-01", "files", "win-01", "lab-vnc", "old-ftp"]
+        );
 
         let web = &p.sessions[0];
         assert_eq!(
@@ -237,11 +240,21 @@ ssh22:deploy@10.0.0.11=ENCRYPTED\r\n";
             .iter()
             .map(|s| (s.name.as_str(), s.reason.as_str()))
             .collect();
-        assert!(!skipped.iter().any(|(n, _)| *n == "win-01" || *n == "lab-vnc"));
+        assert!(
+            !skipped
+                .iter()
+                .any(|(n, _)| *n == "win-01" || *n == "lab-vnc")
+        );
         let rdp = p.sessions.iter().find(|s| s.name == "win-01").unwrap();
-        assert_eq!((rdp.protocol, rdp.port, rdp.username.as_str()), (ProtocolKind::Rdp, 3389, "admin"));
+        assert_eq!(
+            (rdp.protocol, rdp.port, rdp.username.as_str()),
+            (ProtocolKind::Rdp, 3389, "admin")
+        );
         let vnc = p.sessions.iter().find(|s| s.name == "lab-vnc").unwrap();
-        assert_eq!((vnc.protocol, vnc.host.as_str(), vnc.port), (ProtocolKind::Vnc, "10.0.0.60", 5901));
+        assert_eq!(
+            (vnc.protocol, vnc.host.as_str(), vnc.port),
+            (ProtocolKind::Vnc, "10.0.0.60", 5901)
+        );
         assert!(skipped.iter().any(|(n, _)| *n == "bad host"));
         // The [Passwords] section is never read.
         assert!(!format!("{p:?}").contains("ENCRYPTED"));
