@@ -81,6 +81,8 @@ function ConnectForm({ target, onDone }: { target: ConnectTarget; onDone: () => 
   const reloadLibrary = useLibraryStore((s) => s.load);
   const saved = target.mode === "saved" ? target.session : null;
   const jumpHostId = saved?.jumpHostId ?? null;
+  // VNC asks for a password only.
+  const vnc = saved?.protocol === "vnc";
   const route = useLibraryStore((s) =>
     jumpChain(s.sessions, jumpHostId)
       .map((h) => h.name)
@@ -98,7 +100,7 @@ function ConnectForm({ target, onDone }: { target: ConnectTarget; onDone: () => 
 
   async function onSubmit(e: SyntheticEvent<HTMLFormElement>) {
     e.preventDefault();
-    const problem = validate(host, port, username);
+    const problem = validate(host, port, vnc ? "-" : username);
     if (problem) {
       setError(problem);
       return;
@@ -109,7 +111,10 @@ function ConnectForm({ target, onDone }: { target: ConnectTarget; onDone: () => 
       if (saved) {
         // Rust still resolves host and any stored credential; we only add
         // what it asked for.
-        await connectSaved(saved, { username: form.username, password: password || undefined });
+        await connectSaved(saved, {
+          username: vnc ? undefined : form.username,
+          password: password || undefined,
+        });
         void reloadLibrary();
       } else {
         lastQuick = { host: form.host, port: String(form.port), username: form.username };
@@ -154,6 +159,8 @@ function ConnectForm({ target, onDone }: { target: ConnectTarget; onDone: () => 
             useDialogStore.getState().openConnect(target);
           },
         });
+      } else if (vnc && err.code === "AUTH_FAILED") {
+        setError("The VNC server rejected the password.");
       } else {
         setError(err.message);
       }
@@ -212,7 +219,7 @@ function ConnectForm({ target, onDone }: { target: ConnectTarget; onDone: () => 
           </div>
         </div>
       )}
-      <div className="grid gap-1.5">
+      <div className={vnc ? "hidden" : "grid gap-1.5"}>
         <Label htmlFor="qc-user">Username</Label>
         <Input
           id="qc-user"
@@ -227,12 +234,12 @@ function ConnectForm({ target, onDone }: { target: ConnectTarget; onDone: () => 
         />
       </div>
       <div className="grid gap-1.5">
-        <Label htmlFor="qc-pass">Password</Label>
+        <Label htmlFor="qc-pass">{vnc ? "VNC password" : "Password"}</Label>
         <Input
           id="qc-pass"
           type="password"
           autoComplete="new-password"
-          autoFocus={saved !== null && Boolean(saved.username)}
+          autoFocus={saved !== null && (vnc || Boolean(saved.username))}
           value={password}
           onChange={(e) => {
             setPassword(e.target.value);

@@ -37,10 +37,8 @@ export function StatusBar() {
           {tab ? (
             <>
               <span className="text-foreground">{tabTarget(tab)}</span>
-              {tab.protocol === "telnet" && (
-                <span className="text-amber-300"> · unencrypted</span>
-              )}{" "}
-              — {STATE_LABEL[tab.state]}
+              {tab.unencrypted && <span className="text-amber-300"> · unencrypted</span>} —{" "}
+              {STATE_LABEL[tab.state]}
             </>
           ) : (
             "No active session"

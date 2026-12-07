@@ -37,10 +37,16 @@ import {
   type SplitPath,
 } from "@/lib/splits";
 import { DEFAULT_COLS, DEFAULT_ROWS, TerminalController, type UserInput } from "@/lib/terminal";
+import { VncController } from "@/lib/vnc";
 import { usePasteStore } from "@/stores/paste";
 import { usePromptStore } from "@/stores/prompts";
 import type { AppErrorCode, SessionStatus, SshSessionInfo } from "@/types/ipc";
-import type { LocalOptions, Protocol, SavedSession } from "@/types/library";
+import {
+  isUnencrypted,
+  type LocalOptions,
+  type Protocol,
+  type SavedSession,
+} from "@/types/library";
 
 export type TabState = "connecting" | "connected" | "closed";
 
@@ -66,7 +72,11 @@ export interface SessionTab {
   closedReason: string | null;
   /** Show the live resource bar (saved-session setting; can be hidden per pane). */
   resourceMonitor: boolean;
+  /** Traffic isn't encrypted (Telnet; VNC without an SSH tunnel): badge in the UI. */
+  unencrypted: boolean;
   controller: TerminalController;
+  /** VNC tabs: the remote desktop canvas (the terminal controller stays unused). */
+  vnc: VncController | null;
 }
 
 export interface ConnectForm {
@@ -233,18 +243,24 @@ export const useSessionStore = create<SessionState>()((set, get) => {
    * session the tab currently shows (a late status from a previous session
    * must not mark a fresh reconnect as closed).
    */
-  const sessionCallbacks = (tabId: string, controller: TerminalController) => {
+  const sessionCallbacks = (
+    tabId: string,
+    controller: TerminalController,
+    vnc: VncController | null = null,
+  ) => {
     const attempt = { sessionId: null as string | null, earlyClose: null as string | null };
     const onClosed = (reason: string) => {
       const tab = findTab(tabId);
       if (!tab || tab.sessionId !== attempt.sessionId) return;
       controller.detachSession();
+      vnc?.detachSession();
       controller.notice(reason);
       patchTab(tabId, { state: "closed", closedReason: reason, sessionId: null });
     };
     const callbacks: SshSessionCallbacks = {
       onOutput: (bytes) => {
-        controller.term.write(bytes);
+        if (vnc) vnc.apply(bytes);
+        else controller.term.write(bytes);
       },
       onStatus: (status: SessionStatus) => {
         if (attempt.sessionId === null) {
@@ -260,7 +276,8 @@ export const useSessionStore = create<SessionState>()((set, get) => {
     /** Call once the backend returned the session id. */
     const started = (info: SshSessionInfo) => {
       attempt.sessionId = info.sessionId;
-      controller.attachSession(info.sessionId);
+      if (vnc) vnc.attachSession(info.sessionId);
+      else controller.attachSession(info.sessionId);
       patchTab(tabId, {
         sessionId: info.sessionId,
         connectionId: info.connectionId,
@@ -275,6 +292,7 @@ export const useSessionStore = create<SessionState>()((set, get) => {
   const failTab = (tabId: string, controller: TerminalController, err: unknown): AppErrorCode => {
     const reason = err instanceof IpcError ? err.message : "Could not connect.";
     controller.detachSession();
+    findTab(tabId)?.vnc?.detachSession();
     controller.notice(reason.split("\n")[0] ?? reason);
     patchTab(tabId, { state: "closed", closedReason: reason, sessionId: null });
     return err instanceof IpcError ? err.code : "INTERNAL";
@@ -283,6 +301,7 @@ export const useSessionStore = create<SessionState>()((set, get) => {
   /** Release a terminal's resources (after it left the store). */
   const release = async (tab: SessionTab) => {
     tab.controller.dispose();
+    tab.vnc?.dispose();
     if (tab.sessionId) await sshDisconnect(tab.sessionId).catch(() => undefined);
     if (tab.connectionId) await sshForget(tab.connectionId).catch(() => undefined);
   };
@@ -311,6 +330,7 @@ export const useSessionStore = create<SessionState>()((set, get) => {
     if (!source.connectionId) return null;
     const id = crypto.randomUUID();
     const controller = newController(id);
+    const vnc = source.vnc ? newVnc(source.vnc.viewOnly) : null;
     place({
       id,
       parentId,
@@ -326,9 +346,11 @@ export const useSessionStore = create<SessionState>()((set, get) => {
       state: "connecting",
       closedReason: null,
       resourceMonitor: source.resourceMonitor,
+      unencrypted: source.unencrypted,
       controller,
+      vnc,
     });
-    const { callbacks, started } = sessionCallbacks(id, controller);
+    const { callbacks, started } = sessionCallbacks(id, controller, vnc);
     try {
       const { cols, rows } = source.controller.size;
       const info = await sshDuplicate(source.connectionId, cols, rows, callbacks);
@@ -342,6 +364,12 @@ export const useSessionStore = create<SessionState>()((set, get) => {
     } catch (err) {
       return findTab(id) ? failTab(id, controller, err) : null;
     }
+  };
+
+  const newVnc = (viewOnly: boolean): VncController => {
+    const vnc = new VncController();
+    vnc.viewOnly = viewOnly;
+    return vnc;
   };
 
   const addTab = (tab: SessionTab) => {
@@ -406,7 +434,9 @@ export const useSessionStore = create<SessionState>()((set, get) => {
           state: "connecting",
           closedReason: null,
           resourceMonitor: true,
+          unencrypted: false,
           controller,
+          vnc: null,
         });
         started(info);
       } catch (err) {
@@ -421,7 +451,9 @@ export const useSessionStore = create<SessionState>()((set, get) => {
       set({ connecting: true });
       const id = crypto.randomUUID();
       const controller = newController(id);
-      const { callbacks, started } = sessionCallbacks(id, controller);
+      const vnc =
+        session.protocol === "vnc" ? newVnc(session.options.vnc?.viewOnly ?? false) : null;
+      const { callbacks, started } = sessionCallbacks(id, controller, vnc);
       try {
         const info = await sshConnectSaved(
           {
@@ -449,11 +481,14 @@ export const useSessionStore = create<SessionState>()((set, get) => {
           closedReason: null,
           // The resource bar reads Linux servers over SSH only.
           resourceMonitor: session.protocol === "ssh" && session.resourceMonitor,
+          unencrypted: isUnencrypted(session.protocol, session.jumpHostId),
           controller,
+          vnc,
         });
         started(info);
       } catch (err) {
         controller.dispose();
+        vnc?.dispose();
         throw err;
       } finally {
         set({ connecting: false });
@@ -482,7 +517,9 @@ export const useSessionStore = create<SessionState>()((set, get) => {
           state: "connecting",
           closedReason: null,
           resourceMonitor: false,
+          unencrypted: false,
           controller,
+          vnc: null,
         });
         started(info);
       } catch (err) {
@@ -501,7 +538,7 @@ export const useSessionStore = create<SessionState>()((set, get) => {
       controller.notice(
         tab.protocol === "local" ? `Restarting ${tab.host}…` : `Reconnecting to ${tabTarget(tab)}…`,
       );
-      const { callbacks, started } = sessionCallbacks(tabId, controller);
+      const { callbacks, started } = sessionCallbacks(tabId, controller, tab.vnc);
       try {
         const { cols, rows } = controller.size;
         const info = await sshReconnect(connectionId, cols, rows, callbacks);
@@ -538,7 +575,8 @@ export const useSessionStore = create<SessionState>()((set, get) => {
 
     splitPane: async (paneId, direction) => {
       const source = findTab(paneId);
-      if (!source?.connectionId) return null;
+      // A remote desktop isn't split; open a second tab (Duplicate) instead.
+      if (!source?.connectionId || source.vnc) return null;
       const root = rootId(source);
       const current = get().layouts[root] ?? leaf(root);
       if (leaves(current).length >= MAX_PANES) return null;

@@ -3,7 +3,7 @@
  * password, or react to a changed host key. Every error is routed here so
  * the reaction is the same wherever a connection is started.
  */
-import { IpcError, localShells } from "@/lib/ipc";
+import { IpcError, localShells, rdpOpen } from "@/lib/ipc";
 import { useDialogStore } from "@/stores/dialogs";
 import { useLibraryStore } from "@/stores/library";
 import { openFilesForSaved } from "@/stores/files";
@@ -52,6 +52,19 @@ export async function openSavedSession(
   // FTP/FTPS sessions have no terminal: open them in the file manager.
   if (isFileProtocol(session.protocol)) {
     openFilesForSaved(session);
+    return;
+  }
+  // RDP opens in Windows Remote Desktop; Windows asks for the password.
+  if (session.protocol === "rdp") {
+    try {
+      await rdpOpen(session.id);
+      void useLibraryStore.getState().load();
+    } catch (err) {
+      useDialogStore.getState().openAlert({
+        title: "Couldn't open Remote Desktop",
+        message: err instanceof IpcError ? err.message : "Windows Remote Desktop didn't start.",
+      });
+    }
     return;
   }
   try {

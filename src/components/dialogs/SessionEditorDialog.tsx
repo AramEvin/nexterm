@@ -19,10 +19,17 @@ import { useDialogStore, type EditorTarget } from "@/stores/dialogs";
 import { hopLabel, jumpCandidates, jumpChain, MAX_JUMP_HOPS } from "@/lib/jump";
 import { toInput, useLibraryStore } from "@/stores/library";
 import { useVaultStore } from "@/stores/vault";
-import { LocalFields, SerialFields, selectClass } from "@/components/dialogs/ProtocolFields";
 import {
+  LocalFields,
+  RdpFields,
+  SerialFields,
+  selectClass,
+} from "@/components/dialogs/ProtocolFields";
+import {
+  DEFAULT_RDP,
   DEFAULT_SERIAL,
   hasLogin,
+  hasUsername,
   isFileProtocol,
   isNetworkProtocol,
   type LocalOptions,
@@ -32,7 +39,7 @@ import {
   type SessionInput,
 } from "@/types/library";
 
-/** Protocols shown in the picker (RDP and VNC come in a later version). */
+/** Protocols shown in the picker. */
 const PROTOCOLS: { value: string; label: string; available: boolean }[] = [
   { value: "ssh", label: "SSH", available: true },
   { value: "ftps", label: "FTPS", available: true },
@@ -40,17 +47,19 @@ const PROTOCOLS: { value: string; label: string; available: boolean }[] = [
   { value: "telnet", label: "Telnet (unencrypted)", available: true },
   { value: "serial", label: "Serial (COM port)", available: true },
   { value: "local", label: "Local terminal", available: true },
-  { value: "rdp", label: "RDP (Phase 9)", available: false },
-  { value: "vnc", label: "VNC (Phase 9)", available: false },
+  { value: "rdp", label: "RDP (Windows Remote Desktop)", available: true },
+  { value: "vnc", label: "VNC", available: true },
 ];
 
 /** Which credential kind each login method uses (agent uses none). */
-const STANDARD_PORTS = ["22", "21", "23"];
+const STANDARD_PORTS = ["22", "21", "23", "3389", "5900"];
 const DEFAULT_PORT: Partial<Record<Protocol, string>> = {
   ssh: "22",
   ftp: "21",
   ftps: "21",
   telnet: "23",
+  rdp: "3389",
+  vnc: "5900",
 };
 const DEFAULT_LOCAL: LocalOptions = { shell: "powershell", wslDistro: "" };
 
@@ -168,6 +177,8 @@ function EditorForm({ target, saving, setSaving, onDone }: EditorFormProps) {
     const network = isNetworkProtocol(form.protocol);
     const serial = form.protocol === "serial" ? (form.options.serial ?? DEFAULT_SERIAL) : null;
     const local = form.protocol === "local" ? (form.options.local ?? DEFAULT_LOCAL) : null;
+    const vnc = form.protocol === "vnc" ? (form.options.vnc ?? { viewOnly: false }) : null;
+    const rdp = form.protocol === "rdp" ? (form.options.rdp ?? DEFAULT_RDP) : null;
     if (network && !form.host.trim()) {
       setError("Host is required.");
       return;
@@ -186,9 +197,11 @@ function EditorForm({ target, saving, setSaving, onDone }: EditorFormProps) {
       ...form,
       name: form.name.trim() || fallbackName,
       host: network ? form.host.trim() : "",
-      username: hasLogin(form.protocol) ? form.username.trim() : "",
+      username: hasUsername(form.protocol) ? form.username.trim() : "",
       port: network ? portNum : 1,
-      options: serial ? { serial } : local ? { local } : {},
+      options: serial ? { serial } : local ? { local } : vnc ? { vnc } : rdp ? { rdp } : {},
+      // VNC logs in with a password only.
+      authMethod: form.protocol === "vnc" ? "password" : form.authMethod,
       tags: parseTags(tags),
     };
     setSaving(true);
@@ -242,17 +255,19 @@ function EditorForm({ target, saving, setSaving, onDone }: EditorFormProps) {
               if (STANDARD_PORTS.includes(port) || port === "1") {
                 setPort(DEFAULT_PORT[protocol] ?? "22");
               }
-              const ftp = isFileProtocol(protocol);
+              const ftp = isFileProtocol(protocol) || protocol === "vnc";
               const keep = credentials.find((c) => c.id === form.credentialId);
               update({
                 protocol,
                 // FTP logs in with a password only, and directly.
                 authMethod: ftp ? "password" : form.authMethod,
-                jumpHostId: protocol === "ssh" ? form.jumpHostId : null,
+                jumpHostId: protocol === "ssh" || protocol === "vnc" ? form.jumpHostId : null,
                 options: {
                   serial:
                     protocol === "serial" ? (form.options.serial ?? DEFAULT_SERIAL) : undefined,
                   local: protocol === "local" ? (form.options.local ?? DEFAULT_LOCAL) : undefined,
+                  vnc: protocol === "vnc" ? (form.options.vnc ?? { viewOnly: false }) : undefined,
+                  rdp: protocol === "rdp" ? (form.options.rdp ?? DEFAULT_RDP) : undefined,
                 },
                 credentialId: ftp && keep?.kind === "key" ? null : form.credentialId,
               });
@@ -310,6 +325,23 @@ function EditorForm({ target, saving, setSaving, onDone }: EditorFormProps) {
           }}
         />
       )}
+      {form.protocol === "rdp" && (
+        <RdpFields
+          value={form.options.rdp ?? DEFAULT_RDP}
+          onChange={(rdp) => {
+            update({ options: { rdp } });
+          }}
+        />
+      )}
+      {form.protocol === "vnc" && form.jumpHostId === null && (
+        <p
+          role="note"
+          className="rounded border border-amber-500/40 bg-amber-500/10 px-2 py-1.5 text-xs text-amber-200"
+        >
+          VNC sends the screen and your typing unencrypted (only the password is protected). Pick a
+          saved SSH session under &quot;SSH tunnel&quot; below to encrypt it.
+        </p>
+      )}
       {form.protocol === "telnet" && (
         <p
           role="note"
@@ -321,7 +353,7 @@ function EditorForm({ target, saving, setSaving, onDone }: EditorFormProps) {
       )}
 
       <div className="grid grid-cols-2 gap-3">
-        {hasLogin(form.protocol) && (
+        {hasUsername(form.protocol) && (
           <div className="grid gap-1.5">
             <Label htmlFor="se-user">Username</Label>
             <Input
@@ -434,8 +466,55 @@ function EditorForm({ target, saving, setSaving, onDone }: EditorFormProps) {
         </fieldset>
       )}
 
-      {form.protocol === "ssh" && (
+      {form.protocol === "vnc" && (
+        <fieldset className="grid gap-2 rounded-md border p-3">
+          <legend className="px-1 text-sm font-medium">VNC password</legend>
+          <div className="grid gap-1.5">
+            <Label htmlFor="se-vnc-cred">Saved credential</Label>
+            <select
+              id="se-vnc-cred"
+              className={selectClass}
+              value={form.credentialId ?? ""}
+              onChange={(e) => {
+                update({ credentialId: e.target.value || null });
+              }}
+            >
+              <option value="">(folder default, or ask)</option>
+              {credentials
+                .filter((c) => c.kind === "password")
+                .map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name}
+                  </option>
+                ))}
+            </select>
+          </div>
+          <p className="text-muted-foreground text-xs">
+            Servers without a password connect directly. VNC uses only the first 8 characters of a
+            password.{" "}
+            <button type="button" className="text-brand hover:underline" onClick={openCredentials}>
+              {vaultStatus?.initialized === false
+                ? "Set up the vault to save passwords."
+                : "Manage credentials…"}
+            </button>
+          </p>
+          <label className="flex items-center gap-2 text-sm">
+            <input
+              type="checkbox"
+              className="accent-brand size-4"
+              checked={form.options.vnc?.viewOnly ?? false}
+              onChange={(e) => {
+                update({ options: { vnc: { viewOnly: e.target.checked } } });
+              }}
+            />
+            View only (don&apos;t send keyboard and mouse)
+          </label>
+        </fieldset>
+      )}
+
+      {(form.protocol === "ssh" || form.protocol === "vnc") && (
         <JumpHostField
+          tunnel={form.protocol === "vnc"}
           sessions={sessions}
           selfId={editing ? target.session.id : null}
           value={form.jumpHostId}
@@ -558,12 +637,15 @@ function EditorForm({ target, saving, setSaving, onDone }: EditorFormProps) {
 }
 
 function JumpHostField({
+  tunnel = false,
   sessions,
   selfId,
   value,
   name,
   onChange,
 }: {
+  /** VNC: the SSH server the VNC connection is tunnelled through. */
+  tunnel?: boolean;
   sessions: SavedSession[];
   selfId: string | null;
   value: string | null;
@@ -575,7 +657,7 @@ function JumpHostField({
   return (
     <div className="grid gap-1.5">
       <Label htmlFor="se-jump" className="flex items-center gap-1.5">
-        <Route className="size-3.5" /> Jump host (ProxyJump)
+        <Route className="size-3.5" /> {tunnel ? "SSH tunnel" : "Jump host (ProxyJump)"}
       </Label>
       <select
         id="se-jump"
@@ -585,14 +667,24 @@ function JumpHostField({
           onChange(e.target.value || null);
         }}
       >
-        <option value="">(none, connect directly)</option>
+        <option value="">{tunnel ? "(none, unencrypted)" : "(none, connect directly)"}</option>
         {candidates.map((s) => (
           <option key={s.id} value={s.id}>
             {s.name === hopLabel(s) ? s.name : `${s.name} (${hopLabel(s)})`}
           </option>
         ))}
       </select>
-      {chain.length > 0 ? (
+      {tunnel && chain.length > 0 ? (
+        <p className="text-muted-foreground text-xs" data-testid="jump-route">
+          Route: You → {chain.map((h) => h.name).join(" → ")} → {name}. VNC runs inside the SSH
+          connection (encrypted); the host and port above are as seen from{" "}
+          {chain[chain.length - 1]?.name}.
+        </p>
+      ) : tunnel ? (
+        <p className="text-muted-foreground text-xs">
+          Pick a saved SSH session that can reach the VNC server; NexTerm tunnels VNC through it.
+        </p>
+      ) : chain.length > 0 ? (
         <p className="text-muted-foreground text-xs" data-testid="jump-route">
           Route: You → {chain.map((h) => h.name).join(" → ")} → {name}. Each jump host logs in with
           its own saved credential (or the SSH agent) and its own host-key check.

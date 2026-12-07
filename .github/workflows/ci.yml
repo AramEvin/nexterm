@@ -105,7 +105,7 @@ jobs:
           retention-days: 14
 
   integration:
-    name: Integration tests (OpenSSH, SFTP, FTP/FTPS, terminals)
+    name: Integration tests (OpenSSH, SFTP, FTP/FTPS, terminals, VNC)
     runs-on: ubuntu-latest
     timeout-minutes: 40
     services:
@@ -137,10 +137,11 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: src-tauri
-      - name: Install Tauri Linux build dependencies (+ ssh-agent for the agent test, socat for the serial test)
+      - name: Install Tauri Linux build dependencies (+ ssh-agent, socat for serial, Xvfb/x11vnc for VNC)
         run: |
           sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev openssh-client socat
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev openssh-client socat \
+            xvfb x11vnc x11-xserver-utils
       - run: npm ci && npm run build
 
       - name: Wait for sshd
@@ -178,3 +179,6 @@ jobs:
       - name: Telnet, local shell and serial line tests
         working-directory: src-tauri
         run: cargo test --locked --test terminals -- --include-ignored --test-threads=1
+      - name: VNC tests (x11vnc on Xvfb)
+        working-directory: src-tauri
+        run: cargo test --locked --test vnc -- --include-ignored --test-threads=1

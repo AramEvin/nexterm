@@ -1,6 +1,6 @@
 /** Mirrors `src-tauri/src/storage/models.rs` (camelCase on the wire). */
 
-export type Protocol = "ssh" | "ftp" | "ftps" | "telnet" | "serial" | "local";
+export type Protocol = "ssh" | "ftp" | "ftps" | "telnet" | "serial" | "local" | "vnc" | "rdp";
 
 /** FTP/FTPS sessions open in the file manager, not a terminal. */
 export function isFileProtocol(p: Protocol): boolean {
@@ -17,9 +17,19 @@ export function hasLogin(p: Protocol): boolean {
   return p === "ssh" || p === "ftp" || p === "ftps";
 }
 
-/** Sends everything in clear text. */
-export function isUnencrypted(p: Protocol): boolean {
-  return p === "ftp" || p === "telnet";
+/** Has a username field (RDP: Windows asks for the password itself). */
+export function hasUsername(p: Protocol): boolean {
+  return hasLogin(p) || p === "rdp";
+}
+
+/** Sends everything in clear text (VNC unless it goes through an SSH tunnel). */
+export function isUnencrypted(p: Protocol, jumpHostId: string | null = null): boolean {
+  return p === "ftp" || p === "telnet" || (p === "vnc" && jumpHostId === null);
+}
+
+/** Opens a terminal tab (not the file manager, not an external program). */
+export function isTerminalProtocol(p: Protocol): boolean {
+  return p === "ssh" || p === "telnet" || p === "serial" || p === "local";
 }
 
 export type Parity = "none" | "odd" | "even";
@@ -44,10 +54,41 @@ export interface LocalOptions {
   wslDistro: string;
 }
 
+/** `session::options::VncOptions` */
+export interface VncOptions {
+  /** Watch only: keyboard and mouse are not sent. */
+  viewOnly: boolean;
+}
+
+/** `session::options::RdpOptions` (written into the .rdp file for mstsc). */
+export interface RdpOptions {
+  domain: string;
+  fullScreen: boolean;
+  width: number;
+  height: number;
+  multiMonitor: boolean;
+  /** Remote Desktop Gateway host; empty = none. */
+  gateway: string;
+  /** Connect to the admin/console session. */
+  admin: boolean;
+}
+
+export const DEFAULT_RDP: RdpOptions = {
+  domain: "",
+  fullScreen: true,
+  width: 1600,
+  height: 900,
+  multiMonitor: false,
+  gateway: "",
+  admin: false,
+};
+
 /** `session::options::SessionOptions` */
 export interface SessionOptions {
   serial?: SerialOptions;
   local?: LocalOptions;
+  vnc?: VncOptions;
+  rdp?: RdpOptions;
 }
 
 export interface LocalShellInfo {

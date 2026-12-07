@@ -39,7 +39,7 @@ function Picker({ tabId, onDone }: { tabId: string; onDone: () => void }) {
   const current = useSessionStore((s) => s.multiExec);
   const setMultiExec = useSessionStore((s) => s.setMultiExec);
 
-  const roots = tabs.filter((t) => t.parentId === null);
+  const roots = tabs.filter((t) => t.parentId === null && t.vnc === null);
   const groups = roots.map((root) => ({ root, panes: panesOf({ tabs, layouts }, root.id) }));
   const [selected, setSelected] = useState<Set<string>>(() => {
     if (current.length > 0) return new Set(current);

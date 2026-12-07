@@ -173,6 +173,20 @@ export function sshWrite(sessionId: string, data: string): Promise<void> {
   return call<undefined>("ssh_write", { sessionId, data });
 }
 
+/** One keyboard or mouse event for a VNC session (`session::protocol::RemoteInput`). */
+export type RemoteInput =
+  | { kind: "key"; keysym: number; down: boolean }
+  | { kind: "pointer"; x: number; y: number; buttons: number };
+
+export function vncInput(sessionId: string, events: RemoteInput[]): Promise<void> {
+  return call<undefined>("vnc_input", { sessionId, events });
+}
+
+/** Open a saved RDP session in Windows Remote Desktop (Windows asks for the password). */
+export function rdpOpen(sessionId: string): Promise<void> {
+  return call<undefined>("rdp_open", { sessionId });
+}
+
 export function sshResize(sessionId: string, cols: number, rows: number): Promise<void> {
   return call<undefined>("ssh_resize", { sessionId, cols, rows });
 }

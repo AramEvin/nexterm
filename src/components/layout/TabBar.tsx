@@ -33,7 +33,14 @@ import { cn } from "@/lib/utils";
 import { openFilesForTerminal, useFilesStore, type FilesTab } from "@/stores/files";
 import { useLocalDialog } from "@/stores/localDialog";
 import { useMultiExecDialog } from "@/stores/multiExecDialog";
-import { HOME_TAB, activePane, tabTitle, useSessionStore, type SessionTab } from "@/stores/session";
+import {
+  HOME_TAB,
+  activePane,
+  tabTarget,
+  tabTitle,
+  useSessionStore,
+  type SessionTab,
+} from "@/stores/session";
 
 interface TabBarProps {
   onNewSession: () => void;
@@ -347,7 +354,7 @@ function SessionTabItem({
           data-tab-id={tab.id}
           aria-selected={active}
           tabIndex={0}
-          title={`${tab.username}@${tab.host}:${tab.port}`}
+          title={tabTarget(tab)}
           onPointerDown={editing ? undefined : onPointerDown}
           onClick={() => {
             if (consumeDragClick()) return;
@@ -393,10 +400,14 @@ function SessionTabItem({
           ) : (
             <span className="truncate">{title}</span>
           )}
-          {tab.protocol === "telnet" && (
+          {tab.unencrypted && (
             <span
               className="shrink-0 rounded border border-amber-500/50 px-1 text-[10px] text-amber-300"
-              title="Telnet sends everything, including passwords, unencrypted"
+              title={
+                tab.protocol === "vnc"
+                  ? "VNC traffic is not encrypted (no SSH tunnel)"
+                  : "Telnet sends everything, including passwords, unencrypted"
+              }
             >
               Unencrypted
             </span>

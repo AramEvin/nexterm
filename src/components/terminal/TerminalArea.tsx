@@ -3,6 +3,7 @@ import { Radio, Square } from "lucide-react";
 
 import { ResourceBar } from "@/components/terminal/ResourceBar";
 import { TerminalView } from "@/components/terminal/TerminalView";
+import { VncView } from "@/components/terminal/VncView";
 import { Button } from "@/components/ui/button";
 import { openDefaultLocalTerminal, splitTab } from "@/lib/connect";
 import { layoutRects, leaves, neighbour, type DividerRect, type Rect } from "@/lib/splits";
@@ -59,13 +60,17 @@ export function TerminalArea() {
               className={visible ? "absolute" : "hidden"}
               style={split ? paneStyle(rect) : { inset: 0 }}
             >
-              <TerminalView
-                tab={tab}
-                visible={visible}
-                split={split}
-                focused={(focused[root] ?? root) === tab.id}
-                paneCount={paneCount}
-              />
+              {tab.vnc ? (
+                <VncView tab={tab} vnc={tab.vnc} visible={visible} />
+              ) : (
+                <TerminalView
+                  tab={tab}
+                  visible={visible}
+                  split={split}
+                  focused={(focused[root] ?? root) === tab.id}
+                  paneCount={paneCount}
+                />
+              )}
             </div>
           );
         })}

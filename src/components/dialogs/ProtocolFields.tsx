@@ -8,6 +8,7 @@ import type {
   LocalOptions,
   LocalShellInfo,
   Parity,
+  RdpOptions,
   SerialOptions,
 } from "@/types/library";
 
@@ -202,6 +203,118 @@ export function LocalFields({
       </div>
       <p className="text-muted-foreground text-xs">
         Runs on this computer, starting in your home folder. Handy to keep next to your servers.
+      </p>
+    </fieldset>
+  );
+}
+
+const RDP_SIZES: [number, number][] = [
+  [1280, 720],
+  [1366, 768],
+  [1600, 900],
+  [1920, 1080],
+  [2560, 1440],
+];
+
+/** Windows Remote Desktop settings (written into the .rdp file, no password). */
+export function RdpFields({
+  value,
+  onChange,
+}: {
+  value: RdpOptions;
+  onChange: (v: RdpOptions) => void;
+}) {
+  const set = (patch: Partial<RdpOptions>) => {
+    onChange({ ...value, ...patch });
+  };
+  const size = value.fullScreen ? "full" : `${String(value.width)}x${String(value.height)}`;
+  const custom =
+    !value.fullScreen && !RDP_SIZES.some(([w, h]) => w === value.width && h === value.height);
+  return (
+    <fieldset className="grid gap-3 rounded-md border p-3">
+      <legend className="px-1 text-sm font-medium">Remote Desktop</legend>
+      <div className="grid grid-cols-2 gap-3">
+        <div className="grid gap-1.5">
+          <Label htmlFor="se-rdp-domain">Domain</Label>
+          <Input
+            id="se-rdp-domain"
+            placeholder="None (local account)"
+            value={value.domain}
+            maxLength={255}
+            spellCheck={false}
+            onChange={(e) => {
+              set({ domain: e.target.value });
+            }}
+          />
+        </div>
+        <div className="grid gap-1.5">
+          <Label htmlFor="se-rdp-size">Screen</Label>
+          <select
+            id="se-rdp-size"
+            className={selectClass}
+            value={size}
+            onChange={(e) => {
+              if (e.target.value === "full") {
+                set({ fullScreen: true });
+                return;
+              }
+              const [w, h] = e.target.value.split("x").map(Number);
+              set({ fullScreen: false, width: w ?? 1600, height: h ?? 900 });
+            }}
+          >
+            <option value="full">Full screen</option>
+            {custom && (
+              <option value={size}>
+                {value.width}×{value.height}
+              </option>
+            )}
+            {RDP_SIZES.map(([w, h]) => (
+              <option key={`${String(w)}x${String(h)}`} value={`${String(w)}x${String(h)}`}>
+                Window {w}×{h}
+              </option>
+            ))}
+          </select>
+        </div>
+      </div>
+      <div className="grid gap-1.5">
+        <Label htmlFor="se-rdp-gw">Remote Desktop Gateway</Label>
+        <Input
+          id="se-rdp-gw"
+          placeholder="None (connect directly)"
+          value={value.gateway}
+          spellCheck={false}
+          onChange={(e) => {
+            set({ gateway: e.target.value });
+          }}
+        />
+      </div>
+      <div className="flex flex-wrap gap-x-5 gap-y-2 text-sm">
+        <label className="flex items-center gap-2">
+          <input
+            type="checkbox"
+            className="accent-brand size-4"
+            checked={value.multiMonitor}
+            onChange={(e) => {
+              set({ multiMonitor: e.target.checked });
+            }}
+          />
+          Use all monitors
+        </label>
+        <label className="flex items-center gap-2">
+          <input
+            type="checkbox"
+            className="accent-brand size-4"
+            checked={value.admin}
+            onChange={(e) => {
+              set({ admin: e.target.checked });
+            }}
+          />
+          Admin (console) session
+        </label>
+      </div>
+      <p className="text-muted-foreground text-xs">
+        Opens in Windows Remote Desktop in its own window. Windows asks for the password and can
+        remember it; NexTerm never passes one.
       </p>
     </fieldset>
   );

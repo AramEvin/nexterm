@@ -665,6 +665,31 @@ function SessionRow({
           {session.protocol === "serial" ? "COM" : "LOCAL"}
         </span>
       )}
+      {session.protocol === "vnc" && (
+        <span
+          className={cn(
+            "shrink-0 rounded border px-1 text-[10px] font-medium",
+            session.jumpHostId === null
+              ? "border-amber-500/50 text-amber-300"
+              : "text-muted-foreground",
+          )}
+          title={
+            session.jumpHostId === null
+              ? "VNC: unencrypted (set an SSH jump host to tunnel it)"
+              : "VNC through an SSH tunnel"
+          }
+        >
+          VNC
+        </span>
+      )}
+      {session.protocol === "rdp" && (
+        <span
+          className="text-muted-foreground shrink-0 rounded border px-1 text-[10px]"
+          title="RDP: opens in Windows Remote Desktop"
+        >
+          RDP
+        </span>
+      )}
       {session.protocol === "ftps" && (
         <span
           className="text-muted-foreground shrink-0 rounded border px-1 text-[10px]"
