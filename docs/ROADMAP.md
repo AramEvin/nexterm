@@ -16,8 +16,8 @@ manager with server-to-server transfer, and a live resource bar. Order is
 | 6     | 0.7     | **Split panes + resource bar + paste**: split a tab horizontally/vertically into several terminals; live CPU / RAM / disk (and load, uptime) bar under each SSH terminal; **multi-exec** (type into many terminals at once); **paste safety check** for multi-line or large pastes.                                            | Done   |
 | 7     | 0.8     | Jump hosts (ProxyJump, chainable); import from MobaXterm and PuTTY.                                                                                                                                                                                                                                                            | Done   |
 | 8     | 0.9     | **Terminal protocols**: Telnet, Serial (COM port), local terminal (PowerShell, CMD, WSL).                                                                                                                                                                                                                                      | Done   |
-| 9     | 0.10    | **Graphical protocols**: VNC and RDP (design decision record first).                                                                                                                                                                                                                                                           | Next   |
-| 10    | 1.0     | Settings & themes, keyboard shortcuts, command palette, single instance, window state, signed auto-update, MSI + NSIS release.                                                                                                                                                                                                 |        |
+| 9     | 0.10    | **Graphical protocols**: VNC and RDP (design decision record first).                                                                                                                                                                                                                                                           | Done   |
+| 10    | 1.0     | Settings & themes, keyboard shortcuts, command palette, single instance, window state, signed auto-update, MSI + NSIS release.                                                                                                                                                                                                 | Next   |
 
 ## Design notes for the new features
 
@@ -56,3 +56,5 @@ of Phase 9.
 
 **Phase 3 prepares for all of this:** each saved session has a `protocol` field
 and protocol-specific options, so new protocols don't need a database rewrite.
+
+**After 1.0:** in-tab RDP with IronRDP (ADR 0003), VNC clipboard sharing and TLS (VeNCrypt) security.

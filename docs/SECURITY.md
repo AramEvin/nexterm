@@ -321,6 +321,33 @@ B); no credentials are forwarded to either server.
 - Protocol settings live in `sessions.options` as typed JSON (`deny_unknown_fields`), validated on
   save and again on connect.
 
+## 6e. VNC and RDP (implemented in Phase 9, see ADR 0003)
+
+- **VNC** uses NexTerm's own RFB client (`src-tauri/src/vnc/`). Everything the server sends is
+  untrusted: screen ≤ 8192×8192, desktop name and failure reasons ≤ 1 KiB (control characters
+  removed), every rectangle must lie inside the screen (CopyRect sources too), compressed ZRLE
+  data ≤ 64 MiB per rectangle and inflated output bounded by the rectangle size (zip bombs stop
+  at the limit), palette indices and run lengths checked against the tile. Unknown messages or
+  encodings end the session. Unit tests feed hostile tiles and a zip bomb.
+- Only the "None" and "VNC password" security types are offered. VNC authentication is a DES
+  challenge–response: it protects the password, not the screen or keystrokes. Plain VNC is
+  therefore labelled **Unencrypted** (tab, status bar, session list, editor) unless the session
+  goes **through an SSH tunnel**: Rust connects to the chosen saved SSH session (host key and
+  login per hop, as for jump hosts) and runs RFB inside a direct-tcpip channel.
+- The VNC password is a vault credential resolved in Rust (or typed once in the connect dialog);
+  it never reaches the webview after typing, isn't logged, and the key bytes are wiped after use.
+- Input from the UI is typed (`vnc_input`: key = keysym + down, pointer = x/y/buttons; max 512
+  events per call); pointer positions are clamped to the screen. View-only sessions drop input
+  in Rust, not just in the UI.
+- **RDP** opens in Windows Remote Desktop. `rdp_open` reads the saved session in Rust, builds the
+  `.rdp` file only from validated values (host, username, domain, gateway: no control characters,
+  so no setting can be injected; a second check refuses them again when writing), writes it to
+  `%TEMP%\NexTerm-rdp\<uuid>.rdp` and starts `%SystemRoot%\System32\mstsc.exe` with that path as
+  its only argument (no shell, no PATH lookup). The file contains **no password** (Windows'
+  NLA prompt asks; Windows may remember it in its Credential Manager). It is deleted 30 s after
+  start and any leftovers on the next app start. RDP passwords are therefore not in the NexTerm
+  vault in 0.10.
+
 ## 7. Logging policy (implemented in Phase 0)
 
 - Location `%APPDATA%\NexTerm\logs`, daily rotation, 14 files retained.

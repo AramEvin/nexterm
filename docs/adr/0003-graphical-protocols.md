@@ -19,18 +19,18 @@ pointer events.
 
 **RDP**
 
-| Option | For | Against |
-| ------ | --- | ------- |
-| A. Launch Windows' `mstsc.exe` with a generated `.rdp` file | Full RDP: NLA, multi-monitor, audio, drive/printer/smart-card redirection, RD Gateway. Microsoft maintains it and patches it with Windows Update. Days of work. | Own window, not a tab. Windows only. Password typed in mstsc's dialog (or stored by Windows), not taken from the NexTerm vault. |
-| B. Embed an RDP stack (IronRDP, MIT/Apache; or FreeRDP, Apache, C) in a tab | In-tab, cross-platform, vault credentials. | Weeks of work; codec/feature gaps; large new attack surface (CredSSP, TLS, bitmap codecs) in our process; C FFI for FreeRDP conflicts with `unsafe_code = forbid`. |
-| C. A now, B after 1.0 | Usable RDP immediately; in-tab RDP later with IronRDP once the rest is stable. | Two steps. |
+| Option                                                                      | For                                                                                                                                                             | Against                                                                                                                                                            |
+| --------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| A. Launch Windows' `mstsc.exe` with a generated `.rdp` file                 | Full RDP: NLA, multi-monitor, audio, drive/printer/smart-card redirection, RD Gateway. Microsoft maintains it and patches it with Windows Update. Days of work. | Own window, not a tab. Windows only. Password typed in mstsc's dialog (or stored by Windows), not taken from the NexTerm vault.                                    |
+| B. Embed an RDP stack (IronRDP, MIT/Apache; or FreeRDP, Apache, C) in a tab | In-tab, cross-platform, vault credentials.                                                                                                                      | Weeks of work; codec/feature gaps; large new attack surface (CredSSP, TLS, bitmap codecs) in our process; C FFI for FreeRDP conflicts with `unsafe_code = forbid`. |
+| C. A now, B after 1.0                                                       | Usable RDP immediately; in-tab RDP later with IronRDP once the rest is stable.                                                                                  | Two steps.                                                                                                                                                         |
 
 **VNC**
 
-| Option | For | Against |
-| ------ | --- | ------- |
-| `vnc-rs` crate | Ready-made async engine. | One maintainer, little documentation, thiserror 1 / extra deps. |
-| Own minimal RFB client | Small (~1k lines), reviewable, fuzz/unit-testable, only the encodings we need, same approach as the Telnet client. | We maintain it. |
+| Option                 | For                                                                                                                | Against                                                         |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------- |
+| `vnc-rs` crate         | Ready-made async engine.                                                                                           | One maintainer, little documentation, thiserror 1 / extra deps. |
+| Own minimal RFB client | Small (~1k lines), reviewable, fuzz/unit-testable, only the encodings we need, same approach as the Telnet client. | We maintain it.                                                 |
 
 ## Decision
 

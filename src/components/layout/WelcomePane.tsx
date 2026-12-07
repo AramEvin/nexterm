@@ -28,8 +28,8 @@ export function WelcomePane({ onQuickConnect }: WelcomePaneProps) {
         <div className="space-y-2">
           <h1 className="text-2xl font-semibold tracking-tight">Welcome to NexTerm</h1>
           <p className="text-muted-foreground text-sm">
-            A fast, open-source terminal for SSH, Telnet, serial and local shells, with SFTP and an
-            encrypted credential vault.
+            A fast, open-source terminal for SSH, Telnet, serial and local shells, VNC and RDP, with
+            SFTP and an encrypted credential vault.
           </p>
         </div>
         <div className="flex gap-2">

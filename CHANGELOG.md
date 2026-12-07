@@ -5,6 +5,26 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versioning: [S
 
 ## [Unreleased]
 
+## [0.10.0] - 2026-12-07 — Phase 9: VNC and RDP
+
+### Added
+
+- VNC sessions shown in a tab, with NexTerm's own small VNC (RFB 3.3–3.8) client: password or
+  no-password servers, ZRLE / CopyRect / Raw updates, desktop resize, keyboard (X11 keysyms,
+  left/right modifiers) and mouse with wheel, fit to window or 100%, view-only mode and a
+  Ctrl+Alt+Del button. The VNC password is a vault credential (or typed when connecting).
+- VNC through an SSH tunnel: pick a saved SSH session (it may have jump hosts of its own) and the
+  VNC connection runs inside it. Without a tunnel the tab, status bar and session list say
+  "Unencrypted".
+- RDP sessions (host, port, user, domain, full screen or window size, all monitors, RD Gateway,
+  admin session) open in Windows Remote Desktop (`mstsc.exe`). Windows asks for the password.
+- MobaXterm import brings RDP and VNC sessions along.
+- ADR 0003 (graphical protocols) explains the choice; in-tab RDP is planned after 1.0.
+
+### Changed
+
+- The tab tooltip shows the target without a stray "@" for Telnet/VNC sessions.
+
 ## [0.9.1] - 2026-12-07
 
 ### Changed

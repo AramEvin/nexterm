@@ -4,7 +4,7 @@
 
 # NexTerm
 
-**A security-first, open-source terminal for Windows: SSH, Telnet, serial, local shells, SFTP and FTP.**<br />
+**A security-first, open-source terminal for Windows: SSH, Telnet, serial, local shells, VNC, RDP, SFTP and FTP.**<br />
 A modern alternative to MobaXterm: tabs, a session library, an encrypted credential vault
 and a WinSCP-style file manager, in one fast native app.
 
@@ -64,6 +64,11 @@ and a WinSCP-style file manager, in one fast native app.
   for console cables (speed, data bits, parity, stop bits, flow control), and **local terminals**:
   PowerShell, PowerShell 7, Command Prompt or WSL, in tabs and split panes like everything else
   (Ctrl+Shift+T)
+- **VNC remote desktops in a tab** (NexTerm's own small VNC client): fit to window or 100%,
+  view-only mode, Ctrl+Alt+Del; the VNC password lives in the vault. Pick a saved SSH session as
+  the **SSH tunnel** and VNC runs encrypted inside it; without one, it's marked unencrypted
+- **RDP** sessions open in Windows' own Remote Desktop with your saved host, user, domain,
+  screen size, gateway and multi-monitor settings (Windows asks for the password)
 - Session library: nested folders, tags, colours, notes, favourites, drag & drop, and
   instant search (`tag:prod`)
 - Reconnect and duplicate tabs without retyping the password
@@ -110,6 +115,8 @@ and a WinSCP-style file manager, in one fast native app.
 | Malicious import files          | Parsed as untrusted data (size-capped, every field validated); passwords in them are never read             |
 | Starting the wrong program      | Local terminals run fixed system paths (System32 PowerShell/CMD/WSL), never a name from PATH or the UI      |
 | Telnet's clear text             | Telnet is marked "Unencrypted" on the tab, in the status bar and the session list                           |
+| A malicious VNC server          | Every size, rectangle and compressed block is bounded and checked; VNC can be tunnelled through SSH         |
+| Injected RDP settings           | The `.rdp` file is built from validated values only (no line breaks), holds no password, and is deleted     |
 | Compromised web UI              | Strict CSP, deny-by-default IPC permissions, no shell plugin; every command is validated in Rust            |
 | Supply chain                    | `cargo audit` and `npm audit` in CI, Dependabot, CodeQL, OpenSSF Scorecard, release build provenance        |
 
@@ -127,6 +134,10 @@ and a WinSCP-style file manager, in one fast native app.
 | Telnet to a switch                                            | Serial console                                                       |
 | ------------------------------------------------------------- | -------------------------------------------------------------------- |
 | ![Telnet session, marked unencrypted](docs/images/telnet.png) | ![Router console over a serial line](docs/images/serial-console.png) |
+
+| VNC desktop through an SSH tunnel                   | RDP session settings                                              |
+| --------------------------------------------------- | ----------------------------------------------------------------- |
+| ![VNC remote desktop in a tab](docs/images/vnc.png) | ![RDP options in the session editor](docs/images/rdp-session.png) |
 
 </details>
 
@@ -189,8 +200,8 @@ decision records: [docs/adr/](docs/adr/)
 | 0.7     | Split panes, live CPU/RAM/disk bar, multi-exec, paste safety check   | ✅ Done |
 | 0.8     | Jump hosts (ProxyJump), import from MobaXterm and PuTTY              | ✅ Done |
 | 0.9     | Telnet, serial (COM), local PowerShell / CMD / WSL                   | ✅ Done |
-| 0.10    | VNC and RDP                                                          | 🔜 Next |
-| 1.0     | Settings and themes, command palette, signed installers, auto-update |         |
+| 0.10    | VNC in a tab (optionally over SSH), RDP via Windows Remote Desktop   | ✅ Done |
+| 1.0     | Settings and themes, command palette, signed installers, auto-update | 🔜 Next |
 
 Details: [docs/ROADMAP.md](docs/ROADMAP.md) · release notes: [CHANGELOG.md](CHANGELOG.md)
 

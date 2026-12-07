@@ -165,6 +165,20 @@ sftp::fs::Fs { Local | Remote(Arc<RemoteFs>) }  ── one read/write interface 
   is a hidden files tab (`side = terminal tab id`) rendered by `SidePanel`
   inside `TerminalView`; `stores/edits.ts` tracks files open in Notepad.
 
+## Remote desktops (Phase 9, ADR 0003)
+
+- **VNC** reuses the session layer: `open_spec` resolves a saved VNC session (vault password,
+  optional SSH tunnel chain via `resolve_jump_chain`) and `VncProtocol::open` registers a normal
+  `SessionHandle` with `SessionManager`, so close, crash isolation, reconnect and duplicate work
+  unchanged. The binary output channel carries frame batches (`vnc/frame.rs`) instead of terminal
+  bytes; `SessionCommand::Input` carries keyboard/mouse events from `vnc_input`.
+- Inside the session a reader task decodes server messages (`vnc/rfb.rs`, `vnc/zrle.rs`) and the
+  loop keeps one FramebufferUpdateRequest in flight, at most ~30 per second.
+- In the webview, `lib/vnc.ts` (`VncController`) owns the canvas like `TerminalController` owns
+  xterm; `VncView` replaces `TerminalView` for VNC tabs.
+- **RDP** isn't a session: `rdp_open` writes a validated `.rdp` file and starts `mstsc.exe`
+  (`src-tauri/src/rdp/`).
+
 ## Data locations (Windows)
 
 | What             | Where                                                    |
