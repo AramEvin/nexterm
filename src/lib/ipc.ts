@@ -89,6 +89,11 @@ export function getAppInfo(): Promise<AppInfo> {
   return call<AppInfo>("get_app_info");
 }
 
+/** Clipboard text for a right-click paste ("" when there is no text). */
+export function clipboardReadText(): Promise<string> {
+  return call<string>("clipboard_read_text");
+}
+
 // ---- ssh ------------------------------------------------------------------
 
 export interface SshSessionCallbacks {

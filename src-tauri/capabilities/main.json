@@ -8,6 +8,7 @@
     "core:event:default",
     "core:window:default",
     "allow-get-app-info",
+    "allow-clipboard-read-text",
     "allow-library-list",
     "allow-folder-create",
     "allow-folder-rename",

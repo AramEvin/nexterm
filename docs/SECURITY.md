@@ -268,6 +268,9 @@ B); no credentials are forwarded to either server.
 ### Paste safety check
 
 - Every paste (keyboard, Shift+Insert, right-click) is caught before xterm sends it.
+- Right-click paste reads the clipboard through one Rust command (`clipboard_read_text`, text
+  only, 8 MB cap, never logged); the webview itself gets no clipboard-read permission. Copy on
+  select only writes the clipboard.
 - Reviewed when it has a line break, is over 2,000 characters, contains control characters,
   or goes to several terminals in multi-exec. The dialog shows the text, line count, and
   warnings (sudo, `rm -r/-f`, `curl … | sh`, `mkfs`/`dd`, `chmod 777`, shutdown). Cancel has

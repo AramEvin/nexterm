@@ -92,6 +92,7 @@ pub fn run() -> anyhow::Result<()> {
         })
         .invoke_handler(tauri::generate_handler![
             commands::app::get_app_info,
+            commands::app::clipboard_read_text,
             commands::library::library_list,
             commands::library::folder_create,
             commands::library::folder_rename,

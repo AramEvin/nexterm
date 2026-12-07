@@ -12,7 +12,7 @@ import { Unicode11Addon } from "@xterm/addon-unicode11";
 import { WebglAddon } from "@xterm/addon-webgl";
 import { Terminal, type ITheme } from "@xterm/xterm";
 
-import { sshResize, sshWrite } from "@/lib/ipc";
+import { clipboardReadText, IpcError, sshResize, sshWrite } from "@/lib/ipc";
 import { analyzePaste, stripControlChars } from "@/lib/paste";
 
 const THEME: ITheme = {
@@ -75,9 +75,11 @@ export class TerminalController {
   /** Input typed while a write is in flight; sent as one batch afterwards. */
   private pendingInput = "";
   private writing = false;
+  /** Pending copy-on-select (waits until the mouse selection settles). */
+  private copyTimer = 0;
   private readonly onContextMenu = (e: MouseEvent) => {
     e.preventDefault();
-    void this.copyOrPaste();
+    void this.pasteFromClipboard();
   };
   /**
    * Every paste (Ctrl+Shift+V, Shift+Insert, menu) goes through
@@ -117,6 +119,11 @@ export class TerminalController {
     // focus events); only real keystrokes are fanned out to other terminals.
     this.term.onKey(({ key }) => {
       if (this.sessionId) this.onUserInput?.({ kind: "key", data: key });
+    });
+    // Copy on select (PuTTY / MobaXterm style): double-click a word, triple-
+    // click a line or drag, and it is on the clipboard.
+    this.term.onSelectionChange(() => {
+      this.scheduleCopySelection();
     });
     this.term.onResize(({ cols, rows }) => {
       if (this.sessionId) void sshResize(this.sessionId, cols, rows).catch(() => undefined);
@@ -228,6 +235,7 @@ export class TerminalController {
     this.disposed = true;
     this.sessionId = null;
     cancelAnimationFrame(this.fitFrame);
+    window.clearTimeout(this.copyTimer);
     this.resizeObserver?.disconnect();
     this.element?.removeEventListener("contextmenu", this.onContextMenu);
     this.element?.removeEventListener("paste", this.onPaste, { capture: true });
@@ -327,20 +335,31 @@ export class TerminalController {
     return true;
   }
 
-  /** Right-click: copy if text is selected, otherwise paste. */
-  private async copyOrPaste(): Promise<void> {
-    const selection = this.term.getSelection();
-    try {
-      if (selection) {
-        await navigator.clipboard.writeText(selection);
-        this.term.clearSelection();
-      } else if (this.sessionId) {
-        const text = await navigator.clipboard.readText();
-        await this.handlePaste(text);
-        return;
+  /**
+   * Selection changes many times during a drag; copy once it has been still
+   * for a moment. Clearing the selection never touches the clipboard.
+   */
+  private scheduleCopySelection(): void {
+    window.clearTimeout(this.copyTimer);
+    this.copyTimer = window.setTimeout(() => {
+      const selection = this.term.getSelection();
+      if (selection && !this.disposed) {
+        navigator.clipboard.writeText(selection).catch(() => undefined);
       }
-    } catch {
-      // Clipboard permission denied by the webview; keyboard shortcuts still work.
+    }, 120);
+  }
+
+  /** Right-click: paste the clipboard (through the paste safety check). */
+  private async pasteFromClipboard(): Promise<void> {
+    if (this.sessionId) {
+      try {
+        // Read in Rust: webviews block page clipboard reads without a prompt.
+        await this.handlePaste(await clipboardReadText());
+        return;
+      } catch (err) {
+        const reason = err instanceof IpcError ? err.message : "Couldn't read the clipboard.";
+        this.notice(`${reason} Ctrl+Shift+V still works.`);
+      }
     }
     this.term.focus();
   }

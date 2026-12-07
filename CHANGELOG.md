@@ -5,6 +5,20 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versioning: [S
 
 ## [Unreleased]
 
+## [0.9.1] - 2026-12-07
+
+### Changed
+
+- Terminal copy and paste work like PuTTY and MobaXterm: selecting text (double-click a word,
+  triple-click a line, or drag) copies it right away, and right-click always pastes. Ctrl+Shift+C,
+  Ctrl+Shift+V and Shift+Insert still work.
+
+### Fixed
+
+- Right-click paste didn't work where the webview blocks pages from reading the clipboard
+  (Linux, and WebView2 without a permission prompt). The clipboard is now read in Rust
+  (`clipboard_read_text`, text only, at most 8 MB) and still goes through the paste safety check.
+
 ## [0.9.0] - 2026-11-20 — Phase 8: Telnet, serial and local terminals
 
 ### Added
