@@ -93,8 +93,8 @@ pub fn vnc_auth_response(password: &[u8], challenge: &[u8; 16]) -> [u8; 16] {
     }
     let des = Des::new(&key.into());
     let mut out = *challenge;
-    for chunk in out.chunks_exact_mut(8) {
-        let mut block = des::cipher::Block::<Des>::try_from(&*chunk).unwrap_or_default();
+    for chunk in out.as_chunks_mut::<8>().0 {
+        let mut block = des::cipher::Block::<Des>::from(*chunk);
         des.encrypt_block(&mut block);
         chunk.copy_from_slice(&block);
     }
