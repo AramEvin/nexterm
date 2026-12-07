@@ -35,6 +35,10 @@ pub enum ProtocolKind {
     Serial,
     /// A shell on this computer (PowerShell, CMD, WSL, …).
     Local,
+    /// VNC remote desktop, shown on a canvas in the tab.
+    Vnc,
+    /// RDP: opened in Windows Remote Desktop (mstsc.exe), not in a tab.
+    Rdp,
 }
 
 impl ProtocolKind {
@@ -65,6 +69,8 @@ pub enum SessionCommand {
     Resize(TerminalSize),
     /// Start (`Some`) or stop (`None`) the live resource readings.
     Monitor(Option<Arc<dyn MonitorSink>>),
+    /// Keyboard and mouse input for a graphical session (VNC).
+    Input(Vec<RemoteInput>),
     /// The user closed the session.
     Close,
 }
@@ -73,6 +79,17 @@ impl std::fmt::Debug for dyn MonitorSink {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str("MonitorSink")
     }
+}
+
+/// One keyboard or mouse event for a remote desktop.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(tag = "kind", rename_all = "camelCase", deny_unknown_fields)]
+pub enum RemoteInput {
+    /// An X11 keysym pressed (`down`) or released.
+    Key { keysym: u32, down: bool },
+    /// Pointer position in remote screen pixels and the button mask
+    /// (bit 0 left, 1 middle, 2 right, 3/4 wheel up/down).
+    Pointer { x: u16, y: u16, buttons: u8 },
 }
 
 /// Lifecycle notifications sent to the UI.

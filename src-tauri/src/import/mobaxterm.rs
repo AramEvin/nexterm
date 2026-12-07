@@ -113,6 +113,8 @@ fn session_line(out: &mut ImportPreview, name: &str, value: &str, folder: &[Stri
         "0" | "7" => ProtocolKind::Ssh, // SFTP sessions open fine in the file manager
         "1" => ProtocolKind::Telnet,
         "6" => ProtocolKind::Ftp,
+        "4" => ProtocolKind::Rdp,
+        "5" => ProtocolKind::Vnc,
         other => {
             return out.skip(
                 name,
@@ -124,6 +126,8 @@ fn session_line(out: &mut ImportPreview, name: &str, value: &str, folder: &[Stri
     let default_port = match protocol {
         ProtocolKind::Ftp => 21,
         ProtocolKind::Telnet => 23,
+        ProtocolKind::Rdp => 3389,
+        ProtocolKind::Vnc => 5900,
         _ => 22,
     };
     let mut session = ImportedSession {
@@ -138,8 +142,8 @@ fn session_line(out: &mut ImportPreview, name: &str, value: &str, folder: &[Stri
         jump: Vec::new(),
         options: Default::default(),
     };
-    if protocol == ProtocolKind::Telnet {
-        session.username.clear(); // Telnet logs in on screen
+    if matches!(protocol, ProtocolKind::Telnet | ProtocolKind::Vnc) {
+        session.username.clear(); // Telnet logs in on screen; VNC has no username
     }
     if kind == "0" {
         let key = unescape(f.get(14).copied().unwrap_or_default().trim());
@@ -190,6 +194,7 @@ ImgNum=41\r\n\
 db-01= #109#0%db01.internal%2222%postgres%%-1%-1%%bastion.example.com%22%jump%0%0%0%_CurrentDrive_:\\keys\\db.ppk%%-1%0%0%0%%1080%%0%0%1#MobaFont%10#0# #-1\r\n\
 files= #140#7%sftp.example.com%22%up%%-1%-1#MobaFont#0# #-1\r\n\
 win-01= #91#4%10.0.0.50%3389%admin%0%0#MobaFont#0# #-1\r\n\
+lab-vnc= #128#5%10.0.0.60%5901%%0#MobaFont#0# #-1\r\n\
 old-ftp= #130#6%ftp.example.com%21%anon#MobaFont#0# #-1\r\n\
 bad host= #109#0%bad host!%22%x#MobaFont#0# #-1\r\n\
 \r\n\
@@ -200,7 +205,7 @@ ssh22:deploy@10.0.0.11=ENCRYPTED\r\n";
     fn parses_sessions_folders_gateways_and_keys() {
         let p = parse(SAMPLE);
         let names: Vec<&str> = p.sessions.iter().map(|s| s.name.as_str()).collect();
-        assert_eq!(names, ["web-01", "db-01", "files", "old-ftp"]);
+        assert_eq!(names, ["web-01", "db-01", "files", "win-01", "lab-vnc", "old-ftp"]);
 
         let web = &p.sessions[0];
         assert_eq!(
@@ -225,14 +230,18 @@ ssh22:deploy@10.0.0.11=ENCRYPTED\r\n";
         );
 
         assert_eq!(p.sessions[2].protocol, ProtocolKind::Ssh); // SFTP
-        assert_eq!(p.sessions[3].protocol, ProtocolKind::Ftp);
+        assert_eq!(p.sessions[5].protocol, ProtocolKind::Ftp);
 
         let skipped: Vec<(&str, &str)> = p
             .skipped
             .iter()
             .map(|s| (s.name.as_str(), s.reason.as_str()))
             .collect();
-        assert!(skipped.contains(&("win-01", "RDP sessions aren't supported yet.")));
+        assert!(!skipped.iter().any(|(n, _)| *n == "win-01" || *n == "lab-vnc"));
+        let rdp = p.sessions.iter().find(|s| s.name == "win-01").unwrap();
+        assert_eq!((rdp.protocol, rdp.port, rdp.username.as_str()), (ProtocolKind::Rdp, 3389, "admin"));
+        let vnc = p.sessions.iter().find(|s| s.name == "lab-vnc").unwrap();
+        assert_eq!((vnc.protocol, vnc.host.as_str(), vnc.port), (ProtocolKind::Vnc, "10.0.0.60", 5901));
         assert!(skipped.iter().any(|(n, _)| *n == "bad host"));
         // The [Passwords] section is never read.
         assert!(!format!("{p:?}").contains("ENCRYPTED"));

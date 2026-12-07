@@ -559,6 +559,7 @@ async fn run_session(
                         _monitor = super::monitor::start(handle, sink).await;
                     }
                 }
+                Some(SessionCommand::Input(_)) => {}
                 Some(SessionCommand::Close) | None => {
                     let _ = channel.eof().await;
                     let _ = channel.close().await;

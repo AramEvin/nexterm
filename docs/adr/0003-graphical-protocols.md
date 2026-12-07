@@ -71,8 +71,9 @@ pointer events.
   button mask, validated ranges) → `SessionCommand::Input`. View-only mode
   drops input in Rust as well as in the UI. Ctrl+Alt+Del is a button.
 - Credentials: the VNC password is a vault credential (password field only),
-  resolved in Rust like SSH; never sent to the UI or logged. VNC passwords are
-  at most 8 bytes by design; longer ones are refused with a clear message.
+  resolved in Rust like SSH; never sent to the UI or logged. VNC authentication
+  only uses the first 8 bytes of a password; like every VNC client, NexTerm
+  uses those 8 (the editor says so).
 - Plain VNC is not encrypted (VNC auth protects only the password). NexTerm
   shows the "Unencrypted" badge unless the session goes **through an SSH
   tunnel**: the session's jump host field names a saved SSH session, Rust

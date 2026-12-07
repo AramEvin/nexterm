@@ -123,7 +123,7 @@ impl ImportPreview {
                     s.port = 1;
                     s.options = SessionOptions {
                         serial: Some(serial),
-                        local: None,
+                        ..SessionOptions::default()
                     };
                 }
                 _ => return self.skip(&s.name, "The serial port settings aren't valid."),

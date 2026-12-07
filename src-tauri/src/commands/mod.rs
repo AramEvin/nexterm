@@ -10,6 +10,7 @@
 pub mod app;
 pub mod import;
 pub mod library;
+pub mod rdp;
 pub mod sftp;
 pub mod ssh;
 pub mod vault;

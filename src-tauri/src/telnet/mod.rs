@@ -320,7 +320,7 @@ async fn run(
                 Some(SessionCommand::Monitor(Some(m))) => {
                     m.event(ResourceEvent::Unsupported { reason: "The resource bar is for SSH servers.".into() });
                 }
-                Some(SessionCommand::Monitor(None)) => {}
+                Some(SessionCommand::Monitor(None)) | Some(SessionCommand::Input(_)) => {}
                 Some(SessionCommand::Close) | None => {
                     let _ = stream.shutdown().await;
                     return "Closed.".into();

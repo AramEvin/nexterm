@@ -12,6 +12,7 @@ pub mod error;
 pub mod import;
 pub mod local;
 pub mod logging;
+pub mod rdp;
 pub mod serial;
 pub mod session;
 pub mod settings;
@@ -20,6 +21,7 @@ pub mod ssh;
 pub mod storage;
 pub mod telnet;
 pub mod vault;
+pub mod vnc;
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -47,7 +49,8 @@ pub fn run() -> anyhow::Result<()> {
             app.manage(sftp::FileSessions::new());
             app.manage(Arc::new(sftp::Transfers::new()));
             app.manage(Arc::new(sftp::Edits::new()));
-            // Local copies of edited files left behind by an earlier run.
+            // Local copies of edited files and .rdp files left behind by an earlier run.
+            std::thread::spawn(rdp::clean_leftovers);
             std::thread::spawn(|| {
                 sftp::edit::sweep_stale(std::time::Duration::from_secs(24 * 3600));
             });
@@ -107,6 +110,8 @@ pub fn run() -> anyhow::Result<()> {
             commands::library::session_mark_connected,
             commands::ssh::ssh_connect,
             commands::ssh::ssh_write,
+            commands::ssh::vnc_input,
+            commands::rdp::rdp_open,
             commands::ssh::ssh_resize,
             commands::ssh::ssh_monitor_start,
             commands::import::import_preview,

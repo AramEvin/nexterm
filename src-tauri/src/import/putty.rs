@@ -287,7 +287,7 @@ fn serial_session(out: &mut ImportPreview, r: &RawSession) {
         jump: Vec::new(),
         options: SessionOptions {
             serial: Some(serial),
-            local: None,
+            ..SessionOptions::default()
         },
     });
 }

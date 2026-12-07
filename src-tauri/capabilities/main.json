@@ -23,6 +23,8 @@
     "allow-session-mark-connected",
     "allow-ssh-connect",
     "allow-ssh-write",
+    "allow-vnc-input",
+    "allow-rdp-open",
     "allow-ssh-resize",
     "allow-ssh-monitor-start",
     "allow-import-preview",

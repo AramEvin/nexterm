@@ -191,7 +191,7 @@ impl TerminalProtocol for LocalProtocol {
                         Some(SessionCommand::Monitor(Some(m))) => {
                             m.event(ResourceEvent::Unsupported { reason: "The resource bar is for SSH servers.".into() });
                         }
-                        Some(SessionCommand::Monitor(None)) => {}
+                        Some(SessionCommand::Monitor(None)) | Some(SessionCommand::Input(_)) => {}
                         Some(SessionCommand::Close) | None => {
                             let _ = killer.kill();
                             break "Closed.".into();

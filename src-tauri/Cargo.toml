@@ -43,6 +43,8 @@ keyring = { version = "3", default-features = false, features = ["windows-native
 portable-pty = "0.9.0"
 serialport = { version = "4.10.1", default-features = false }
 arboard = { version = "3.7.0", default-features = false }
+des = "0.9.0"
+flate2 = "1.1.11"
 
 [target.'cfg(windows)'.dependencies]
 # Read PuTTY's saved sessions from the registry (already in the tree via Tauri).

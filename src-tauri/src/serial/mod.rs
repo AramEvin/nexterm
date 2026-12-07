@@ -120,7 +120,9 @@ impl TerminalProtocol for SerialProtocol {
                                 break format!("{name} was disconnected.");
                             }
                         }
-                        Some(SessionCommand::Resize(_)) | Some(SessionCommand::Monitor(None)) => {}
+                        Some(SessionCommand::Resize(_))
+                        | Some(SessionCommand::Monitor(None))
+                        | Some(SessionCommand::Input(_)) => {}
                         Some(SessionCommand::Monitor(Some(m))) => {
                             m.event(ResourceEvent::Unsupported { reason: "The resource bar is for SSH servers.".into() });
                         }

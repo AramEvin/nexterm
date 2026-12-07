@@ -20,6 +20,8 @@ fn main() {
             "session_mark_connected",
             "ssh_connect",
             "ssh_write",
+            "vnc_input",
+            "rdp_open",
             "ssh_resize",
             "ssh_monitor_start",
             "import_preview",

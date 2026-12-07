@@ -13,6 +13,10 @@ pub struct SessionOptions {
     pub serial: Option<SerialOptions>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub local: Option<LocalOptions>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub vnc: Option<VncOptions>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rdp: Option<RdpOptions>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -206,9 +210,140 @@ impl LocalOptions {
     }
 }
 
+/// VNC session settings (Phase 9).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct VncOptions {
+    /// Watch only: keyboard and mouse are not sent.
+    #[serde(default)]
+    pub view_only: bool,
+}
+
+/// RDP session settings (Phase 9), written into the `.rdp` file for
+/// Windows Remote Desktop. Every text value is checked so nothing can add
+/// a line (another setting) to that file.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct RdpOptions {
+    /// Windows domain (NetBIOS or DNS name); empty for a local account.
+    #[serde(default)]
+    pub domain: String,
+    /// Full screen, or a window of `width`×`height`.
+    #[serde(default = "yes")]
+    pub full_screen: bool,
+    #[serde(default = "default_width")]
+    pub width: u16,
+    #[serde(default = "default_height")]
+    pub height: u16,
+    /// Use all monitors.
+    #[serde(default)]
+    pub multi_monitor: bool,
+    /// Remote Desktop Gateway host; empty for none.
+    #[serde(default)]
+    pub gateway: String,
+    /// Connect to the console / admin session (`/admin`).
+    #[serde(default)]
+    pub admin: bool,
+}
+
+fn yes() -> bool {
+    true
+}
+fn default_width() -> u16 {
+    1600
+}
+fn default_height() -> u16 {
+    900
+}
+
+impl Default for RdpOptions {
+    fn default() -> Self {
+        Self {
+            domain: String::new(),
+            full_screen: true,
+            width: default_width(),
+            height: default_height(),
+            multi_monitor: false,
+            gateway: String::new(),
+            admin: false,
+        }
+    }
+}
+
+impl RdpOptions {
+    pub fn validated(&self) -> AppResult<Self> {
+        let domain = self.domain.trim();
+        if domain.len() > 255
+            || !domain
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'-'))
+        {
+            return Err(AppError::Validation(
+                "A domain uses letters, digits, '.', '_' and '-' only.".into(),
+            ));
+        }
+        if !(640..=8192).contains(&self.width) || !(480..=8192).contains(&self.height) {
+            return Err(AppError::Validation(
+                "The window size must be between 640×480 and 8192×8192.".into(),
+            ));
+        }
+        let gateway = self.gateway.trim();
+        let gateway = if gateway.is_empty() {
+            String::new()
+        } else {
+            crate::ssh::validate::host(gateway)?
+        };
+        Ok(Self {
+            domain: domain.to_owned(),
+            full_screen: self.full_screen,
+            width: self.width,
+            height: self.height,
+            multi_monitor: self.multi_monitor,
+            gateway,
+            admin: self.admin,
+        })
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn rdp_options_are_checked() {
+        let ok = RdpOptions {
+            domain: " CORP.local ".into(),
+            gateway: "rdgw.corp.local".into(),
+            ..RdpOptions::default()
+        };
+        let v = ok.validated().unwrap();
+        assert_eq!(v.domain, "CORP.local");
+        for bad in [
+            RdpOptions {
+                domain: "CORP\nfull address:s:evil".into(),
+                ..RdpOptions::default()
+            },
+            RdpOptions {
+                domain: "a b".into(),
+                ..RdpOptions::default()
+            },
+            RdpOptions {
+                gateway: "gw\r\nx".into(),
+                ..RdpOptions::default()
+            },
+            RdpOptions {
+                width: 100,
+                ..RdpOptions::default()
+            },
+        ] {
+            assert!(bad.validated().is_err(), "{bad:?}");
+        }
+        // Old JSON without the new fields still loads.
+        let o: SessionOptions = serde_json::from_str(r#"{"vnc":{}}"#).unwrap();
+        assert_eq!(o.vnc, Some(VncOptions { view_only: false }));
+        let r: RdpOptions = serde_json::from_str("{}").unwrap();
+        assert!(r.full_screen);
+    }
 
     #[test]
     fn serial_port_names() {
@@ -308,7 +443,7 @@ mod tests {
                 port: "COM1".into(),
                 ..SerialOptions::default()
             }),
-            local: None,
+            ..SessionOptions::default()
         };
         let json = serde_json::to_string(&o).unwrap();
         assert!(json.contains("\"baudRate\":9600") && !json.contains("local"));

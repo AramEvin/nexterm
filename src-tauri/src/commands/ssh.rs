@@ -17,6 +17,8 @@ use secrecy::{ExposeSecret, SecretString};
 use serde::{Deserialize, Serialize};
 use tauri::State;
 use tauri::ipc::{Channel, Response};
+
+use crate::vnc::{VncParams, VncProtocol};
 use uuid::Uuid;
 
 use crate::commands::library::LibraryDb;
@@ -223,55 +225,64 @@ pub(crate) async fn resolve(
         if session.protocol != ProtocolKind::Ssh {
             return Err(AppError::Validation("Not an SSH session.".into()));
         }
-        let mut next_jump = session.jump_host_id.clone();
+        let first_jump = session.jump_host_id.clone();
         let mut target = resolve_one(c, vault.as_deref(), session, typed_user, typed_password)?;
-
-        // Walk the chain outwards: target ← hop1 ← hop2 … (hop N is dialled first).
-        let mut hops: Vec<Resolved> = Vec::new();
-        let mut seen = vec![session_id];
-        while let Some(id) = next_jump {
-            if seen.contains(&id) || hops.len() >= sessions::MAX_JUMP_HOPS {
-                return Err(AppError::Validation(
-                    "The jump hosts of this session form a loop or a chain that is too long."
-                        .into(),
-                ));
-            }
-            let hop = sessions::get(c, &id).map_err(|e| match e {
-                AppError::NotFound(_) => {
-                    AppError::Validation("The jump host of this session no longer exists.".into())
-                }
-                other => other,
-            })?;
-            if hop.protocol != ProtocolKind::Ssh {
-                return Err(AppError::Validation(
-                    "A jump host must be an SSH session.".into(),
-                ));
-            }
-            next_jump = hop.jump_host_id.clone();
-            seen.push(id);
-            let name = hop.name.clone();
-            let resolved =
-                resolve_one(c, vault.as_deref(), hop, None, None).map_err(|e| match e {
-                    // The login dialog asks for the target's credentials; a jump
-                    // host must have its own saved ones.
-                    AppError::CredentialsRequired(_) => AppError::Validation(format!(
-                        "The jump host \"{name}\" needs a saved username and password or key. \
-                     Edit it and link a credential (or use the SSH agent)."
-                    )),
-                    other => other,
-                })?;
-            hops.push(resolved);
-        }
-        // Nest: target.jump = hop1, hop1.jump = hop2, …
-        let mut chain: Option<Box<Resolved>> = None;
-        while let Some(mut hop) = hops.pop() {
-            hop.jump = chain;
-            chain = Some(Box::new(hop));
-        }
-        target.jump = chain;
+        target.jump = resolve_jump_chain(c, vault.as_deref(), first_jump, vec![session_id])?;
         Ok(target)
     })
     .await
+}
+
+/// Resolve a chain of saved SSH jump hosts, starting at `first` (the hop
+/// closest to the target). Returns hop 1 with hop 2 nested in it, and so on.
+/// `seen` holds the ids already in the route (loop check).
+pub(crate) fn resolve_jump_chain(
+    c: &rusqlite::Connection,
+    vault: Option<&Vault>,
+    first: Option<String>,
+    mut seen: Vec<String>,
+) -> AppResult<Option<Box<Resolved>>> {
+    let mut next_jump = first;
+    // Walk the chain outwards: target ← hop1 ← hop2 … (hop N is dialled first).
+    let mut hops: Vec<Resolved> = Vec::new();
+    while let Some(id) = next_jump {
+        if seen.contains(&id) || hops.len() >= sessions::MAX_JUMP_HOPS {
+            return Err(AppError::Validation(
+                "The jump hosts of this session form a loop or a chain that is too long.".into(),
+            ));
+        }
+        let hop = sessions::get(c, &id).map_err(|e| match e {
+            AppError::NotFound(_) => {
+                AppError::Validation("The jump host of this session no longer exists.".into())
+            }
+            other => other,
+        })?;
+        if hop.protocol != ProtocolKind::Ssh {
+            return Err(AppError::Validation(
+                "A jump host must be an SSH session.".into(),
+            ));
+        }
+        next_jump = hop.jump_host_id.clone();
+        seen.push(id);
+        let name = hop.name.clone();
+        let resolved = resolve_one(c, vault, hop, None, None).map_err(|e| match e {
+            // The login dialog asks for the target's credentials; a jump
+            // host must have its own saved ones.
+            AppError::CredentialsRequired(_) => AppError::Validation(format!(
+                "The jump host \"{name}\" needs a saved username and password or key. \
+                 Edit it and link a credential (or use the SSH agent)."
+            )),
+            other => other,
+        })?;
+        hops.push(resolved);
+    }
+    // Nest: hop1.jump = hop2, …
+    let mut chain: Option<Box<Resolved>> = None;
+    while let Some(mut hop) = hops.pop() {
+        hop.jump = chain;
+        chain = Some(Box::new(hop));
+    }
+    Ok(chain)
 }
 
 /// One saved session → host, user and decrypted authentication.
@@ -355,12 +366,35 @@ async fn open_spec(
         output: channels.output.clone(),
         status: channels.status.clone(),
     });
-    // Telnet, serial and local terminals: no login or host keys in Rust.
-    if let Some((other, saved_id)) = other_protocol(&spec, deps.lib).await? {
+    let interaction = Interaction {
+        broker: Arc::clone(&deps.ctx.broker),
+        prompts: Arc::new(ChannelPrompts(channels.prompts)),
+        known_hosts: deps.lib.db().ok(),
+        openssh_known_hosts: deps.ctx.openssh_known_hosts.clone(),
+        agent_socket: None,
+    };
+    // Telnet, serial, local terminals and VNC.
+    if let Some((other, saved_id)) = other_protocol(&spec, deps.lib, deps.vault).await? {
         let handle = match other {
             Other::Telnet(p) => TelnetProtocol::open(p, size, Arc::clone(&sink)).await?,
             Other::Serial(o) => SerialProtocol::open(o, size, Arc::clone(&sink)).await?,
             Other::Local(o) => LocalProtocol::open(o, size, Arc::clone(&sink)).await?,
+            Other::Vnc(t) => {
+                let params = VncParams {
+                    host: t.host,
+                    port: t.port,
+                    name: t.name,
+                    password: t.password,
+                    tunnel: t.tunnel.map(|r| r.into_params(interaction)),
+                    view_only: t.view_only,
+                };
+                VncProtocol::open(params, Arc::clone(&sink)).await?
+            }
+            Other::Rdp => {
+                return Err(AppError::Validation(
+                    "RDP sessions open in Windows Remote Desktop, not in a tab.".into(),
+                ));
+            }
         };
         let id = deps.manager.register(handle, sink).await;
         tracing::info!(session_id = %id, "session registered");
@@ -370,13 +404,6 @@ async fn open_spec(
         return Ok(id);
     }
     let resolved = resolve(spec, deps.lib, deps.vault).await?;
-    let interaction = Interaction {
-        broker: Arc::clone(&deps.ctx.broker),
-        prompts: Arc::new(ChannelPrompts(channels.prompts)),
-        known_hosts: deps.lib.db().ok(),
-        openssh_known_hosts: deps.ctx.openssh_known_hosts.clone(),
-        agent_socket: None,
-    };
     let saved_id = resolved.saved_session_id.clone();
     let params = resolved.into_params(interaction);
     let handle = SshProtocol::open(params, size, Arc::clone(&sink)).await?;
@@ -389,11 +416,24 @@ async fn open_spec(
     Ok(id)
 }
 
-/// A non-SSH terminal target.
+/// A non-SSH target.
 enum Other {
     Telnet(TelnetParams),
     Serial(SerialOptions),
     Local(LocalOptions),
+    Vnc(VncTarget),
+    Rdp,
+}
+
+/// A saved VNC session, resolved: password from the vault (or typed) and
+/// the SSH tunnel chain, if any.
+struct VncTarget {
+    host: String,
+    port: u16,
+    name: String,
+    password: Option<SecretString>,
+    tunnel: Option<Box<Resolved>>,
+    view_only: bool,
 }
 
 /// `Some` when the spec opens a Telnet, serial or local terminal (with the
@@ -401,15 +441,26 @@ enum Other {
 async fn other_protocol(
     spec: &ConnectSpec,
     lib: &LibraryDb,
+    vault: &VaultState,
 ) -> AppResult<Option<(Other, Option<String>)>> {
-    let session_id = match spec {
+    let (session_id, typed_password) = match spec {
         ConnectSpec::Direct { .. } => return Ok(None),
         ConnectSpec::Local { options } => {
             return Ok(Some((Other::Local(options.validated()?), None)));
         }
-        ConnectSpec::Saved { session_id, .. } => session_id.clone(),
+        ConnectSpec::Saved {
+            session_id,
+            password,
+            ..
+        } => (
+            session_id.clone(),
+            password
+                .as_ref()
+                .map(|p| SecretString::from(p.expose_secret().to_owned())),
+        ),
     };
     let db = lib.db()?;
+    let vault = vault.0.clone();
     db.run(move |c| {
         let s = sessions::get(c, &session_id)?;
         let other =
@@ -424,6 +475,34 @@ async fn other_protocol(
                 ProtocolKind::Local => Other::Local(s.options.local.ok_or_else(|| {
                     AppError::Validation("This session has no shell set.".into())
                 })?),
+                ProtocolKind::Vnc => {
+                    let stored = match credentials::resolve_for_session(c, &s.id)? {
+                        Some(cid) => {
+                            let vault = vault.as_deref().ok_or(AppError::VaultLocked)?;
+                            let (_, secret) = credentials::load_secret(c, vault, &cid)?;
+                            secret
+                                .password
+                                .as_ref()
+                                .map(|p| SecretString::from(p.expose_secret().to_owned()))
+                        }
+                        None => None,
+                    };
+                    let tunnel = resolve_jump_chain(
+                        c,
+                        vault.as_deref(),
+                        s.jump_host_id.clone(),
+                        vec![s.id.clone()],
+                    )?;
+                    Other::Vnc(VncTarget {
+                        host: s.host,
+                        port: s.port,
+                        name: s.name,
+                        password: stored.or(typed_password),
+                        tunnel,
+                        view_only: s.options.vnc.is_some_and(|v| v.view_only),
+                    })
+                }
+                ProtocolKind::Rdp => Other::Rdp,
                 ProtocolKind::Ssh | ProtocolKind::Ftp | ProtocolKind::Ftps => return Ok(None),
             };
         Ok(Some((other, Some(s.id))))
@@ -728,6 +807,25 @@ pub async fn ssh_write(
     manager
         .send(id, SessionCommand::Write(data.into_bytes()))
         .await
+}
+
+/// Keyboard and mouse input for a VNC session (ignored by terminals).
+#[tauri::command]
+pub async fn vnc_input(
+    session_id: String,
+    events: Vec<crate::session::protocol::RemoteInput>,
+    manager: State<'_, Arc<SessionManager>>,
+) -> AppResult<()> {
+    let id = parse_session_id(&session_id)?;
+    if events.len() > 512 {
+        return Err(AppError::Validation(
+            "Too many input events at once.".into(),
+        ));
+    }
+    if events.is_empty() {
+        return Ok(());
+    }
+    manager.send(id, SessionCommand::Input(events)).await
 }
 
 /// Tell the remote PTY the terminal size changed.

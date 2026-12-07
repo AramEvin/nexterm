@@ -174,7 +174,11 @@ async fn resolve_ftp(
             ProtocolKind::Ftp => false,
             ProtocolKind::Ftps => true,
             ProtocolKind::Ssh => return Ok(None),
-            ProtocolKind::Telnet | ProtocolKind::Serial | ProtocolKind::Local => {
+            ProtocolKind::Telnet
+            | ProtocolKind::Serial
+            | ProtocolKind::Local
+            | ProtocolKind::Vnc
+            | ProtocolKind::Rdp => {
                 return Err(AppError::Validation(
                     "Only SSH and FTP sessions open in the file manager.".into(),
                 ));

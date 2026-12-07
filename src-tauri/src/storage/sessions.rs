@@ -84,9 +84,9 @@ fn validate_input(
     }
     let jump_host_id = validate::optional_id(input.jump_host_id.as_deref())?;
     if let Some(j) = jump_host_id.as_deref() {
-        if input.protocol != ProtocolKind::Ssh {
+        if !matches!(input.protocol, ProtocolKind::Ssh | ProtocolKind::Vnc) {
             return Err(AppError::Validation(
-                "Only SSH sessions can use a jump host.".into(),
+                "Only SSH and VNC sessions can go through an SSH jump host.".into(),
             ));
         }
         check_jump_chain(conn, j, self_id)?;
@@ -107,7 +107,7 @@ fn validate_input(
                 1,
                 SessionOptions {
                     serial: Some(serial),
-                    local: None,
+                    ..SessionOptions::default()
                 },
             )
         }
@@ -123,11 +123,27 @@ fn validate_input(
                 host,
                 1,
                 SessionOptions {
-                    serial: None,
                     local: Some(local),
+                    ..SessionOptions::default()
                 },
             )
         }
+        ProtocolKind::Vnc => (
+            validate::host(&input.host)?,
+            validate::port(input.port)?,
+            SessionOptions {
+                vnc: Some(input.options.vnc.unwrap_or_default()),
+                ..SessionOptions::default()
+            },
+        ),
+        ProtocolKind::Rdp => (
+            validate::host(&input.host)?,
+            validate::port(input.port)?,
+            SessionOptions {
+                rdp: Some(input.options.rdp.clone().unwrap_or_default().validated()?),
+                ..SessionOptions::default()
+            },
+        ),
         _ => (
             validate::host(&input.host)?,
             validate::port(input.port)?,
@@ -136,7 +152,7 @@ fn validate_input(
     };
     let needs_login = matches!(
         input.protocol,
-        ProtocolKind::Ssh | ProtocolKind::Ftp | ProtocolKind::Ftps
+        ProtocolKind::Ssh | ProtocolKind::Ftp | ProtocolKind::Ftps | ProtocolKind::Rdp
     );
     Ok(Valid {
         folder_id,
@@ -152,7 +168,15 @@ fn validate_input(
             String::new()
         },
         auth_method: validate::auth_method(&input.auth_method)?,
-        credential_id: if needs_login { credential_id } else { None },
+        // VNC: the password credential. RDP: Windows asks for the password.
+        credential_id: if matches!(
+            input.protocol,
+            ProtocolKind::Ssh | ProtocolKind::Ftp | ProtocolKind::Ftps | ProtocolKind::Vnc
+        ) {
+            credential_id
+        } else {
+            None
+        },
         color: validate::color(input.color.as_deref())?,
         notes: validate::notes(&input.notes)?,
         favorite: input.favorite,
@@ -173,6 +197,8 @@ fn protocol_to_db(p: ProtocolKind) -> &'static str {
         ProtocolKind::Telnet => "telnet",
         ProtocolKind::Serial => "serial",
         ProtocolKind::Local => "local",
+        ProtocolKind::Vnc => "vnc",
+        ProtocolKind::Rdp => "rdp",
     }
 }
 
@@ -184,6 +210,8 @@ fn protocol_from_db(raw: &str) -> rusqlite::Result<ProtocolKind> {
         "telnet" => Ok(ProtocolKind::Telnet),
         "serial" => Ok(ProtocolKind::Serial),
         "local" => Ok(ProtocolKind::Local),
+        "vnc" => Ok(ProtocolKind::Vnc),
+        "rdp" => Ok(ProtocolKind::Rdp),
         other => Err(rusqlite::Error::FromSqlConversionFailure(
             3,
             rusqlite::types::Type::Text,
