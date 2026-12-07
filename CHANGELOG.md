@@ -19,6 +19,13 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versioning: [S
   (Linux, and WebView2 without a permission prompt). The clipboard is now read in Rust
   (`clipboard_read_text`, text only, at most 8 MB) and still goes through the paste safety check.
 
+### Security
+
+- Updated dependencies for advisories published after 0.9.0: serde_json 1.0.157
+  (RUSTSEC-2026-0649, -0650), url 2.5.9 (RUSTSEC-2026-0592), curve25519-dalek 5.1.0
+  (RUSTSEC-2026-0620), cookie 0.18.3 (RUSTSEC-2026-0594); dev tooling `npm audit fix`
+  (cross-spawn, minimatch, typescript-eslint).
+
 ## [0.9.0] - 2026-11-20 — Phase 8: Telnet, serial and local terminals
 
 ### Added
